@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metrics Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-primary: #0e1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --primary: #58a6ff;
+            --primary-hover: #79c0ff;
+            --secondary: #3fb950;
+            --danger: #f85149;
+            --warning: #d29922;
+            --border: #30363d;
+            --text-primary: #c9d1d9;
+            --text-secondary: #8b949e;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+        
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .header-content {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        
+        .upload-btn-header {
+            background: var(--primary);
+            border: none;
+            color: #000;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background 0.2s ease;
+        }
+        
+        .upload-btn-header:hover {
+            background: var(--primary-hover);
+        }
+        
+        .upload-btn-header::before {
+            content: '+ ';
+        }
+        
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 12px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .upload-section {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .upload-section.hidden {
+            display: none;
+        }
+        
+        .upload-area {
+            border: 2px dashed var(--border);
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background: var(--bg-tertiary);
+        }
+        
+        .upload-area:hover {
+            border-color: var(--primary);
+            background: rgba(88, 166, 255, 0.05);
+        }
+        
+        .upload-area.drag-over {
+            border-color: var(--primary-hover);
+            background: rgba(88, 166, 255, 0.1);
+        }
+        
+        .upload-area input[type="file"] {
+            display: none;
+        }
+        
+        .upload-icon {
+            font-size: 56px;
+            margin-bottom: 20px;
+        }
+        
+        .upload-text h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: var(--text-primary);
+        }
+        
+        .upload-text p {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin: 6px 0;
+        }
+        
+        .notifications {
+            position: fixed;
+            top: 40px;
+            right: 40px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            max-width: 420px;
+        }
+        
+        .notification {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(420px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideOut {
+            to {
+                transform: translateX(420px);
+                opacity: 0;
+            }
+        }
+        
+        .notification.remove {
+            animation: slideOut 0.3s ease;
+        }
+        
+        .notification-icon {
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+        
+        .notification-content {
+            flex: 1;
+        }
+        
+        .notification-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 2px;
+            color: var(--text-primary);
+        }
+        
+        .notification-message {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        
+        .notification.success {
+            border-left: 4px solid var(--secondary);
+        }
+        
+        .notification.error {
+            border-left: 4px solid var(--danger);
+        }
+        
+        .notification.info {
+            border-left: 4px solid var(--primary);
+        }
+        
+        .layout {
+            display: grid;
+            grid-template-columns: 220px 1fr;
+            gap: 16px;
+            width: 100%;
+            max-width: 100%;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            height: fit-content;
+            position: sticky;
+            top: 80px;
+            min-width: 220px;
+            max-width: 220px;
+            flex-shrink: 0;
+        }
+        
+        .sidebar-section {
+            margin-bottom: 32px;
+        }
+        
+        .sidebar-section:last-child {
+            margin-bottom: 0;
+        }
+        
+        .sidebar-title {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+            letter-spacing: 0.8px;
+        }
+        
+        .dataset-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .dataset-item {
+            padding: 10px 12px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            cursor: move;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+        
+        .dataset-item:hover {
+            background: var(--bg-primary);
+            border-color: var(--primary);
+        }
+        
+        .dataset-item.dragging {
+            opacity: 0.5;
+            border-color: var(--primary);
+        }
+        
+        .dataset-item.drag-over {
+            border-top: 3px solid var(--primary);
+            padding-top: 11px;
+        }
+        
+        .drag-handle {
+            cursor: grab;
+            color: var(--text-secondary);
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+        
+        .drag-handle:active {
+            cursor: grabbing;
+        }
+        
+        .dataset-name {
+            font-size: 14px;
+            font-weight: 500;
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--text-primary);
+        }
+        
+        .dataset-actions {
+            display: flex;
+            gap: 4px;
+        }
+        
+        .icon-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            color: var(--text-secondary);
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.2s ease;
+        }
+        
+        .icon-btn:hover {
+            color: var(--danger);
+        }
+        
+        .dropdown {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 14px;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: border-color 0.2s ease;
+        }
+        
+        .dropdown:hover {
+            border-color: var(--primary);
+        }
+        
+        .dropdown:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.15);
+        }
+        
+        .main-content {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-width: 0;
+            overflow: hidden;
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 0;
+            border-bottom: 1px solid var(--border);
+            background: transparent;
+            border-radius: 0;
+        }
+        
+        .tab-btn {
+            padding: 16px 24px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s ease;
+        }
+        
+        .tab-btn:hover {
+            color: var(--text-primary);
+        }
+        
+        .tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+        
+        .tab-content {
+            display: none;
+            background: transparent;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .metric-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 12px;
+            text-align: center;
+            transition: all 0.2s ease;
+        }
+        
+        .metric-card:hover {
+            border-color: var(--primary);
+            background: var(--bg-tertiary);
+        }
+        
+        .metric-value {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 12px;
+        }
+        
+        .metric-label {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            letter-spacing: 0.6px;
+        }
+        
+        .chart-container {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 0;
+            overflow-x: auto;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .chart-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: var(--text-primary);
+        }
+        
+        /* Plotly tooltip styling */
+        .plotly-hover {
+            background: var(--bg-tertiary) !important;
+            border: 1px solid var(--border) !important;
+            color: var(--text-primary) !important;
+        }
+        
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            box-sizing: border-box;
+        }
+        
+        th {
+            padding: 14px 16px;
+            text-align: left;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border);
+            color: var(--text-secondary);
+            letter-spacing: 0.5px;
+        }
+        
+        td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            font-size: 13px;
+            color: var(--text-primary);
+        }
+        
+        th:first-child,
+        td:first-child {
+            min-width: 120px;
+        }
+        
+        tr:hover {
+            background: var(--bg-tertiary);
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 80px 20px;
+        }
+        
+        .empty-state-icon {
+            font-size: 56px;
+            margin-bottom: 20px;
+        }
+        
+        .empty-state-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: var(--text-primary);
+        }
+        
+        .empty-state-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .modal {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 32px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-header {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 24px;
+            color: var(--text-primary);
+        }
+        
+        .modal-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: var(--text-secondary);
+            transition: color 0.2s ease;
+        }
+        
+        .modal-close:hover {
+            color: var(--text-primary);
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .form-input {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.2s ease;
+        }
+        
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.15);
+        }
+        
+        .formula-builder {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 20px;
+        }
+        
+        .formula-preview {
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px 14px;
+            margin-top: 12px;
+            font-family: monospace;
+            font-size: 13px;
+            color: var(--primary);
+            min-height: 40px;
+        }
+        
+        .modal-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 32px;
+        }
+        
+        .btn {
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .btn-primary {
+            background: var(--primary);
+            color: var(--bg-primary);
+        }
+        
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+        
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+        
+        .btn-secondary:hover {
+            border-color: var(--primary);
+        }
+        
+        .custom-node-item {
+            padding: 10px 12px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--warning);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        
+        .custom-node-name {
+            font-size: 14px;
+            font-weight: 500;
+            flex: 1;
+            color: var(--warning);
+        }
+        
+        .custom-node-delete {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            color: var(--danger);
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.2s ease;
+        }
+        
+        .custom-node-delete:hover {
+            color: var(--primary);
+        }
+        
+        .create-node-btn {
+            width: 100%;
+            padding: 10px 12px;
+            background: var(--bg-tertiary);
+            border: 1px dashed var(--primary);
+            border-radius: 8px;
+            color: var(--primary);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            margin-bottom: 12px;
+        }
+        
+        .create-node-btn:hover {
+            background: rgba(88, 166, 255, 0.1);
+            border-style: solid;
+        }
+        
+        @media (max-width: 768px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+            
+            .sidebar {
+                position: static;
+            }
+            
+            .notifications {
+                left: 20px;
+                right: 20px;
+                top: 20px;
+                max-width: none;
+            }
+            
+            .container {
+                padding: 20px;
+            }
+            
+            .header {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content" style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h1>OBRA Metrics Analysis</h1>
+            </div>
+            <button class="upload-btn-header" id="uploadBtnHeader" onclick="document.getElementById('fileInput').click()" style="display: none;">Upload</button>
+        </div>
+    </div>
+    
+    <div class="notifications" id="notifications"></div>
+    
+    <div class="container">
+        <div class="upload-section" id="uploadSection">
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-text">
+                    <div class="upload-icon">📤</div>
+                    <h2>Drag CSV files here or click to upload</h2>
+                    <p>Supports multiple files at once</p>
+                    <p style="font-size: 12px; color: var(--text-secondary); margin-top: 12px;">Expected columns: timestamp_ns, timestamp_s, node_name, computation_ms</p>
+                </div>
+                <input type="file" id="fileInput" multiple accept=".csv" />
+            </div>
+        </div>
+        
+        <div id="dashboardContainer" style="display: none;">
+            <div class="layout">
+                <div class="sidebar">
+                    <div class="sidebar-section">
+                        <div class="sidebar-title">Order</div>
+                        <select id="orderMode" class="dropdown">
+                            <option value="custom">Custom (as shown)</option>
+                            <option value="az">A → Z</option>
+                            <option value="za">Z → A</option>
+                        </select>
+                    </div>
+                    
+                    <div class="sidebar-section">
+                        <div class="sidebar-title">Datasets</div>
+                        <button class="create-node-btn" onclick="openCustomNodeModal()">+ Create Node</button>
+                        <div class="dataset-list" id="datasetList"></div>
+                    </div>
+                </div>
+                
+                <div class="main-content">
+                    <div class="tabs">
+                        <button class="tab-btn active" onclick="switchTab('nodes')">Nodes</button>
+                    </div>
+                    
+                    <div id="nodes" class="tab-content active">
+                        <div style="margin-bottom: 32px;">
+                            <label style="display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 12px; letter-spacing: 0.8px;">Node</label>
+                            <select id="nodeSelect" class="dropdown"></select>
+                        </div>
+                        <div class="metrics-grid" id="metricsGrid"></div>
+                        <div class="chart-container">
+                            <div class="chart-title">Computation Timeline</div>
+                            <div id="timelineChart" style="height: 400px;"></div>
+                        </div><br>
+                        <div class="chart-container">
+                            <div class="chart-title">All Nodes</div>
+                            <div id="comparisonTable"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="emptyState" class="empty-state">
+            <div class="empty-state-icon">📊</div>
+            <div class="empty-state-title">No data loaded</div>
+            <div class="empty-state-text">Upload CSV files to get started</div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="customNodeModal">
+        <div class="modal" style="position: relative;">
+            <button class="modal-close" onclick="closeCustomNodeModal()">✕</button>
+            <div class="modal-header">Create Custom Node</div>
+            
+            <div class="form-group">
+                <label class="form-label">Node Name</label>
+                <input type="text" id="customNodeName" class="form-input" placeholder="e.g., DeltaNode">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Available Nodes</label>
+                <select id="nodeSelector" class="form-input dropdown" style="height: auto;">
+                    <option value="">Select a node to add...</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Formula</label>
+                <div class="formula-builder">
+                    <div id="formulaDisplay" class="formula-preview">Click below to build formula...</div>
+                    <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-secondary" style="flex: 0 1 auto; padding: 8px 12px; font-size: 12px;" id="formulaAddBtn">+ Add Node</button>
+                        <button class="btn btn-secondary" style="flex: 0 1 auto; padding: 8px 12px; font-size: 12px;" onclick="addOperator('+')">+</button>
+                        <button class="btn btn-secondary" style="flex: 0 1 auto; padding: 8px 12px; font-size: 12px;" onclick="addOperator('-')">−</button>
+                        <button class="btn btn-secondary" style="flex: 0 1 auto; padding: 8px 12px; font-size: 12px;" onclick="addOperator('*')">×</button>
+                        <button class="btn btn-secondary" style="flex: 0 1 auto; padding: 8px 12px; font-size: 12px;" onclick="addOperator('/')">÷</button>
+                        <button class="btn btn-secondary" style="flex: 0 1 auto; padding: 8px 12px; font-size: 12px;" onclick="clearFormula()"  id="clearBtn">Clear</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="modal-buttons">
+                <button class="btn btn-secondary" onclick="closeCustomNodeModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveCustomNode()">Create Node</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let allData = {};
+        let datasetOrder = [];
+        let customNodes = {};
+        let selectedNode = null;
+        let allNodes = [];
+        let nodeMetrics = {};
+        let orderMode = 'custom';
+        
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('drag-over');
+        });
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('drag-over');
+        });
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('drag-over');
+            handleFiles(e.dataTransfer.files);
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+        
+        function handleFiles(files) {
+            const fileArray = Array.from(files);
+            let loaded = 0;
+            let errors = 0;
+            
+            fileArray.forEach(file => {
+                if (!file.name.endsWith('.csv')) {
+                    showNotification('error', 'Invalid File', `${file.name} is not a CSV file`);
+                    errors++;
+                    return;
+                }
+                
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        Papa.parse(e.target.result, {
+                            header: true,
+                            skipEmptyLines: true,
+                            complete: (results) => {
+                                const name = file.name.replace('.csv', '');
+                                allData[name] = results.data;
+                                if (!datasetOrder.includes(name)) {
+                                    datasetOrder.push(name);
+                                }
+                                showNotification('success', 'File Loaded', name);
+                                loaded++;
+                                
+                                if (loaded + errors === fileArray.length) {
+                                    if (loaded > 0) {
+                                        console.log('Data loaded:', Object.keys(allData), 'Datasets:', datasetOrder.length);
+                                        processData();
+                                    }
+                                }
+                            },
+                            error: (error) => {
+                                showNotification('error', 'Parse Error', `${file.name}: ${error.message}`);
+                                errors++;
+                            }
+                        });
+                    } catch (error) {
+                        showNotification('error', 'Error', `${file.name}: ${error.message}`);
+                        errors++;
+                    }
+                };
+                reader.readAsText(file);
+            });
+        }
+        
+        function showNotification(type, title, message) {
+            const container = document.getElementById('notifications');
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            
+            const icons = {
+                success: '✓',
+                error: '✕',
+                info: 'ℹ'
+            };
+            
+            notification.innerHTML = `
+                <div class="notification-icon">${icons[type]}</div>
+                <div class="notification-content">
+                    <div class="notification-title">${title}</div>
+                    <div class="notification-message">${message}</div>
+                </div>
+            `;
+            
+            container.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.classList.add('remove');
+                setTimeout(() => notification.remove(), 300);
+            }, 4000);
+        }
+        
+        function removeDataset(name) {
+            delete allData[name];
+            datasetOrder = datasetOrder.filter(d => d !== name);
+            
+            if (Object.keys(allData).length === 0) {
+                document.getElementById('dashboardContainer').style.display = 'none';
+                document.getElementById('emptyState').style.display = 'block';
+            } else {
+                processData();
+            }
+        }
+        
+        function processData() {
+            allNodes = [];
+            nodeMetrics = {};
+            
+            Object.values(allData).forEach(data => {
+                data.forEach(row => {
+                    const node = row.node_name;
+                    if (node && !allNodes.includes(node)) {
+                        allNodes.push(node);
+                    }
+                });
+            });
+            
+            allNodes.sort();
+            console.log('Found nodes:', allNodes);
+            
+            selectedNode = allNodes[0] || null;
+            console.log('Selected node:', selectedNode);
+            
+            // Hide upload section and show header button
+            document.getElementById('uploadSection').classList.add('hidden');
+            document.getElementById('uploadBtnHeader').style.display = 'block';
+            
+            document.getElementById('dashboardContainer').style.display = 'block';
+            document.getElementById('emptyState').style.display = 'none';
+            
+            updateDatasetList();
+            populateNodeSelect();
+            
+            // Ensure the node selector is set and then update charts
+            setTimeout(() => {
+                const select = document.getElementById('nodeSelect');
+                if (select && select.options.length > 0) {
+                    select.value = selectedNode;
+                }
+                console.log('About to update charts, selectedNode:', selectedNode);
+                updateCharts();
+                updateComparisonTable();
+            }, 0);
+            
+            showNotification('info', 'Ready', `${datasetOrder.length} datasets, ${allNodes.length} nodes`);
+        }
+        
+        function updateDatasetList() {
+            const list = document.getElementById('datasetList');
+            list.innerHTML = '';
+            
+            datasetOrder.forEach((dataset, idx) => {
+                const item = document.createElement('div');
+                item.className = 'dataset-item';
+                item.draggable = true;
+                item.dataset.dataset = dataset;
+                
+                item.innerHTML = `
+                    <span class="drag-handle">⋮⋮</span>
+                    <span class="dataset-name">${dataset}</span>
+                    <button class="icon-btn" onclick="removeDataset('${dataset}')" title="Remove">✕</button>
+                `;
+                
+                item.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    item.classList.add('dragging');
+                });
+                
+                item.addEventListener('dragend', () => {
+                    item.classList.remove('dragging');
+                    Array.from(list.children).forEach(child => child.classList.remove('drag-over'));
+                });
+                
+                item.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (item.classList.contains('dragging')) return;
+                    item.classList.add('drag-over');
+                });
+                
+                item.addEventListener('dragleave', () => {
+                    item.classList.remove('drag-over');
+                });
+                
+                item.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    item.classList.remove('drag-over');
+                    
+                    const dragging = list.querySelector('.dragging');
+                    if (dragging === item) return;
+                    
+                    const allItems = Array.from(list.children);
+                    const dragIndex = allItems.indexOf(dragging);
+                    const targetIndex = allItems.indexOf(item);
+                    
+                    if (dragIndex < targetIndex) {
+                        item.parentNode.insertBefore(dragging, item.nextSibling);
+                    } else {
+                        item.parentNode.insertBefore(dragging, item);
+                    }
+                    
+                    datasetOrder = Array.from(list.children).map(el => el.dataset.dataset);
+                    updateCharts();
+                });
+                
+                list.appendChild(item);
+            });
+        }
+        
+        function populateNodeSelect() {
+            const select = document.getElementById('nodeSelect');
+            
+            if (!select) return;
+            
+            select.innerHTML = '';
+            
+            allNodes.forEach(node => {
+                const option = document.createElement('option');
+                option.value = node;
+                option.textContent = node + (customNodes[node] ? ' (custom)' : '');
+                select.appendChild(option);
+            });
+            
+            // Add create new node button
+            const createButton = document.createElement('option');
+            createButton.disabled = true;
+            select.appendChild(createButton);
+            
+            // Set up the event listener
+            select.addEventListener('change', function() {
+                selectedNode = this.value;
+                updateCharts();
+                updateComparisonTable();
+            });
+            
+            // Set initial value
+            if (select.options.length > 0) {
+                select.value = selectedNode || select.options[0].value;
+            }
+        }
+        
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+        
+        // Custom Nodes Functions
+        let currentFormula = '';
+        
+        function openCustomNodeModal() {
+            const modal = document.getElementById('customNodeModal');
+            modal.classList.add('active');
+            
+            // Populate node selector
+            const selector = document.getElementById('nodeSelector');
+            selector.innerHTML = '<option value="">Select a node to add...</option>';
+            allNodes.forEach(node => {
+                if (!customNodes[node]) {
+                    const option = document.createElement('option');
+                    option.value = node;
+                    option.textContent = node;
+                    selector.appendChild(option);
+                }
+            });
+            
+            currentFormula = '';
+            document.getElementById('formulaDisplay').textContent = 'Click below to build formula...';
+        }
+        
+        function closeCustomNodeModal() {
+            document.getElementById('customNodeModal').classList.remove('active');
+            currentFormula = '';
+        }
+        
+        function addNodeToFormula() {
+            const selector = document.getElementById('nodeSelector');
+            const node = selector.value;
+            if (!node) {
+                showNotification('error', 'Error', 'Please select a node');
+                return;
+            }
+            if (currentFormula && !currentFormula.endsWith(' ')) {
+                currentFormula += ' ';
+            }
+            currentFormula += node;
+            updateFormulaDisplay();
+            selector.value = '';
+        }
+        
+        function addOperator(op) {
+            if (!currentFormula.trim()) {
+                showNotification('error', 'Error', 'Add a node first');
+                return;
+            }
+            if (currentFormula.endsWith('+') || currentFormula.endsWith('-') || currentFormula.endsWith('*') || currentFormula.endsWith('/')) {
+                showNotification('error', 'Error', 'Cannot add operator after operator');
+                return;
+            }
+            currentFormula += ' ' + op + ' ';
+            updateFormulaDisplay();
+        }
+        
+        function clearFormula() {
+            currentFormula = '';
+            updateFormulaDisplay();
+        }
+        
+        function updateFormulaDisplay() {
+            const display = document.getElementById('formulaDisplay');
+            display.textContent = currentFormula || 'Click below to build formula...';
+        }
+        
+        function saveCustomNode() {
+            const name = document.getElementById('customNodeName').value.trim();
+            const formula = currentFormula.trim();
+            
+            if (!name) {
+                showNotification('error', 'Error', 'Please enter a node name');
+                return;
+            }
+            
+            if (!formula) {
+                showNotification('error', 'Error', 'Please enter a formula');
+                return;
+            }
+            
+            if (allNodes.includes(name) || customNodes[name]) {
+                showNotification('error', 'Error', 'Node name already exists');
+                return;
+            }
+            
+            // Validate formula
+            const nodes = formula.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) || [];
+            for (const node of nodes) {
+                if (!allNodes.includes(node)) {
+                    showNotification('error', 'Error', `Node "${node}" not found`);
+                    return;
+                }
+            }
+            
+            customNodes[name] = formula;
+            allNodes.push(name);
+            allNodes.sort();
+            
+            closeCustomNodeModal();
+            populateNodeSelect();
+            updateCharts();
+            updateComparisonTable();
+            showNotification('success', 'Created', `Custom node "${name}" created`);
+            
+            // Reset form
+            document.getElementById('customNodeName').value = '';
+        }
+        
+        function deleteCustomNode(name) {
+            delete customNodes[name];
+            allNodes = allNodes.filter(n => n !== name);
+            
+            const select = document.getElementById('nodeSelect');
+            if (select.value === name) {
+                select.value = allNodes[0];
+                selectedNode = allNodes[0];
+            }
+            
+            populateNodeSelect();
+            updateCharts();
+            updateComparisonTable();
+            showNotification('info', 'Deleted', `Custom node "${name}" deleted`);
+        }
+        
+        function getNodeData(nodeName, datasetName) {
+            if (!customNodes[nodeName]) {
+                // Regular node
+                const data = allData[datasetName] || [];
+                return data.filter(row => row.node_name === nodeName && row.computation_ms);
+            }
+            
+            // Custom node - evaluate formula
+            const formula = customNodes[nodeName];
+            const data = allData[datasetName] || [];
+            
+            // Get the first regular node's samples to use as base (for timestamps)
+            const baseNode = allNodes.find(n => !customNodes[n]);
+            const baseSamples = baseNode ? data.filter(row => row.node_name === baseNode && row.computation_ms) : [];
+            
+            if (baseSamples.length === 0) return [];
+            
+            // Build a map of node values with indices
+            const nodeMap = {};
+            allNodes.forEach(node => {
+                if (!customNodes[node]) {
+                    const samples = data.filter(row => row.node_name === node && row.computation_ms);
+                    nodeMap[node] = samples.map(s => parseFloat(s.computation_ms));
+                }
+            });
+            
+            // Parse and evaluate formula for each base sample
+            try {
+                const result = [];
+                const maxLen = baseSamples.length;
+                
+                for (let i = 0; i < maxLen; i++) {
+                    let expr = formula;
+                    Object.keys(nodeMap).forEach(node => {
+                        const val = nodeMap[node][i] || 0;
+                        expr = expr.replace(new RegExp('\\b' + node + '\\b', 'g'), val);
+                    });
+                    
+                    try {
+                        const value = Function('"use strict"; return (' + expr + ')')();
+                        // Preserve original row properties and add computed value
+                        result.push({
+                            ...baseSamples[i],
+                            node_name: nodeName,
+                            computation_ms: value
+                        });
+                    } catch (e) {
+                        // Skip invalid calculations
+                    }
+                }
+                return result;
+            } catch (e) {
+                return [];
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            const orderModeSelect = document.getElementById('orderMode');
+            if (orderModeSelect) {
+                orderModeSelect.addEventListener('change', function() {
+                    orderMode = this.value;
+                    updateCharts();
+                });
+            }
+            
+            const formulaAddBtn = document.getElementById('formulaAddBtn');
+            if (formulaAddBtn) {
+                formulaAddBtn.addEventListener('click', addNodeToFormula);
+            }
+        });
+        
+        function getOrderedDatasets() {
+            let ordered = [...datasetOrder];
+            
+            if (orderMode === 'az') {
+                ordered.sort();
+            } else if (orderMode === 'za') {
+                ordered.sort().reverse();
+            }
+            
+            return ordered;
+        }
+        
+        function updateCharts() {
+            console.log('updateCharts called, selectedNode:', selectedNode);
+            updateMetricsGrid();
+            updateTimelineChart();
+        }
+        
+        function updateMetricsGrid() {
+            const grid = document.getElementById('metricsGrid');
+            grid.innerHTML = '';
+            
+            console.log('updateMetricsGrid: selectedNode =', selectedNode);
+            
+            // Get all samples for selected node (including custom nodes)
+            let allSamples = [];
+            Object.keys(allData).forEach(datasetName => {
+                const samples = getNodeData(selectedNode, datasetName);
+                console.log(`  Dataset ${datasetName}: ${samples.length} samples`);
+                allSamples = allSamples.concat(samples.map(s => parseFloat(s.computation_ms)));
+            });
+            
+            console.log('  Total samples:', allSamples.length);
+            
+            if (allSamples.length > 0) {
+                const sorted = allSamples.sort((a, b) => a - b);
+                const avg = allSamples.reduce((a, b) => a + b, 0) / allSamples.length;
+                const variance = allSamples.reduce((sq, n) => sq + Math.pow(n - avg, 2), 0) / allSamples.length;
+                
+                const metrics = [
+                    { label: 'Average', value: avg.toFixed(2) },
+                    { label: 'Min', value: sorted[0].toFixed(2) },
+                    { label: 'Max', value: sorted[sorted.length - 1].toFixed(2) },
+                    { label: 'P95', value: sorted[Math.floor(sorted.length * 0.95)].toFixed(2) },
+                    { label: 'Std Dev', value: Math.sqrt(variance).toFixed(2) },
+                    { label: 'Count', value: allSamples.length }
+                ];
+                
+                metrics.forEach(metric => {
+                    const card = document.createElement('div');
+                    card.className = 'metric-card';
+                    card.innerHTML = `
+                        <div class="metric-value">${metric.value}</div>
+                        <div class="metric-label">${metric.label}</div>
+                    `;
+                    grid.appendChild(card);
+                });
+            }
+        }
+        
+        function updateTimelineChart() {
+            const traces = [];
+            const orderedDatasets = getOrderedDatasets();
+            const binCount = 40;
+            const colors = ['#58a6ff', '#3fb950', '#d29922', '#f85149', '#a371f7', '#79c0ff', '#ff7b72'];
+            
+            orderedDatasets.forEach((dataset, idx) => {
+                const samples = getNodeData(selectedNode, dataset);
+                
+                if (samples.length === 0) return;
+                
+                // Sort by timestamp
+                samples.sort((a, b) => parseFloat(a.timestamp_s || 0) - parseFloat(b.timestamp_s || 0));
+                
+                const duration = Math.max(...samples.map(s => parseFloat(s.timestamp_s || 0)));
+                
+                const sums = new Array(binCount).fill(0);
+                const counts = new Array(binCount).fill(0);
+                
+                samples.forEach(row => {
+                    const t = parseFloat(row.timestamp_s || 0);
+                    const pct = duration > 0 ? t / duration : 0;
+                    const binIdx = Math.min(binCount - 1, Math.max(0, Math.floor(pct * binCount)));
+                    sums[binIdx] += parseFloat(row.computation_ms);
+                    counts[binIdx]++;
+                });
+                
+                const values = sums.map((sum, i) => counts[i] > 0 ? sum / counts[i] : null);
+                const x = Array.from({length: binCount}, (_, i) => ((i + 1) * 100 / binCount));
+                
+                traces.push({
+                    x: x,
+                    y: values,
+                    mode: 'lines',
+                    name: dataset,
+                    line: { color: colors[idx % colors.length], width: 2 },
+                    hovertemplate: '<b>%{fullData.name}</b><br>%{x:.0f}%<br>%{y:.2f} ms<extra></extra>'
+                });
+            });
+            
+            if (traces.length === 0) {
+                document.getElementById('timelineChart').innerHTML = '<div class="no-data">No data available</div>';
+                return;
+            }
+            
+            const layout = {
+                title: undefined,
+                xaxis: { title: 'Percent of Duration' },
+                yaxis: { title: 'Computation Time (ms)' },
+                hovermode: 'x unified',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                paper_bgcolor: 'transparent',
+                font: { family: 'system-ui, -apple-system, sans-serif', color: '#c9d1d9' },
+                margin: { l: 60, r: 40, t: 40, b: 60 },
+                hoverlabel: {
+                    bgcolor: '#21262d',
+                    bordercolor: '#30363d',
+                    font: { family: 'system-ui, -apple-system, sans-serif', color: '#c9d1d9', size: 13 }
+                }
+            };
+            
+            Plotly.newPlot('timelineChart', traces, layout, {responsive: true});
+        }
+        
+        function updateComparisonTable() {
+            const orderedDatasets = getOrderedDatasets();
+            let html = '<table><thead><tr><th>Node</th>';
+            
+            orderedDatasets.forEach(dataset => {
+                html += `<th>${dataset}</th>`;
+            });
+            
+            html += '</tr></thead><tbody>';
+            
+            allNodes.forEach(node => {
+                const customBadge = customNodes[node] ? ' <span style="color: var(--warning); font-size: 11px;">(custom)</span>' : '';
+                const nodeLabel = customNodes[node] ? 
+                    `<strong>${node}</strong>${customBadge} <button class="custom-node-delete" onclick="deleteCustomNode('${node}')" title="Delete">🗑</button>` :
+                    `<strong>${node}</strong>`;
+                
+                html += `<tr><td>${nodeLabel}</td>`;
+                
+                orderedDatasets.forEach(dataset => {
+                    const samples = getNodeData(node, dataset);
+                    const value = samples.length > 0 ? 
+                        (samples.reduce((sum, row) => sum + parseFloat(row.computation_ms), 0) / samples.length).toFixed(2) :
+                        '—';
+                    html += `<td>${value}</td>`;
+                });
+                
+                html += '</tr>';
+            });
+            
+            html += '</tbody></table>';
+            document.getElementById('comparisonTable').innerHTML = html;
+        }
+    </script>
+</body>
+</html>
